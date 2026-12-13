@@ -333,7 +333,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
 <aside id="handPanel" aria-label="本地手势预览" hidden>
   <canvas id="handView" width="320" height="240" aria-label="镜像预览"></canvas>
   <div id="poseText" role="status">载入中</div>
-  <div class="handGuide">张开散开 · 握拳或捏合聚回<br>横移旋转 · 食指下划看照片</div>
+  <div class="handGuide">张开散开 · 握拳或捏合聚回<br>横移旋转 · 比「1」放大照片</div>
 </aside>
 <div id="feedback" role="status" hidden></div>
 <dialog id="viewer" aria-label="照片查看器">
@@ -1177,6 +1177,16 @@ function readHand(points,now){
   const held=now-poseSince>=holdMs;
   if(kind==='index'){
     const y=points[8].y;
+    if(!viewer.open){
+      trail=[];
+      if(held && !fired){
+        fired=true;
+        showPhoto(current);
+      }
+      label(!files.length ? '请先选照片' : viewer.open ? '已放大 · 下划切换' : '比「1」保持片刻');
+      return;
+    }
+    fired=true;
     if(swipeBottom!==null){
       swipeBottom=Math.max(swipeBottom,y);
       if(swipeBottom-y<.065){ label('上移后再下划'); return; }
@@ -1318,7 +1328,7 @@ async function startHands(){
     }
     run.model=model;
     label('请将手放入画面');
-    message('张开散开，握拳或捏合聚回\n手掌横移旋转，食指下划看照片',4900);
+    message('张开散开，握拳或捏合聚回\n手掌横移旋转，比「1」放大照片',4900);
     handTimer=setInterval(()=>{
       try{ capture(run); }
       catch(error){
