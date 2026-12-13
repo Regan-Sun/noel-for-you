@@ -200,6 +200,7 @@ form.onsubmit = async event => {
     const created = await request('/api/trees',{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(gift)
     });
+    window.dispatchEvent(new CustomEvent('noel-created',{detail:gift.photos}));
     showResult(gift.name,created);
   } catch (error) {
     if (error.status===409) setMode(false);

@@ -965,7 +965,7 @@ canvas.addEventListener('pointermove',e=>{
 });
 canvas.addEventListener('pointerup',e=>{
   if(!pointer || pointer.id!==e.pointerId) return;
-  if(!pointer.moved) toggleTree();
+  if(!pointer.moved && !openPrint(e)) toggleTree();
   pointer = null;
 });
 canvas.addEventListener('lostpointercapture',()=>{pointer=null});
@@ -990,6 +990,79 @@ function message(text,ms=4100){
 const filePicker=byId('photos'), album=byId('album'), viewer=byId('viewer');
 const photo=byId('photo'), photoGuide=byId('photoGuide');
 let files=[], current=0, photoURL='';
+
+// Small camera-facing prints anchored in the rotating tree's local space.
+const prints=[], hitTest=new THREE.Raycaster();
+function hangPhotos(list){
+  files=list;
+  current=0;
+  for(const print of prints){
+    tree.remove(print);
+    print.material.map.dispose();
+    print.material.dispose();
+  }
+  prints.length=0;
+  const slots=[[0,.46],[-.64,-1.08],[.64,-1.08],[0,1.77],
+    [-.86,-2.46],[.86,-2.46],[0,-2.46],[-.98,.46],[.98,.46]];
+  const start=tree.rotation.y;
+  for(const [idx,file] of files.slice(0,9).entries()){
+    const source=typeof file==='string'?file:URL.createObjectURL(file);
+    const img=new Image();
+    img.onload=()=>{
+      if(typeof file!=='string') URL.revokeObjectURL(source);
+      if(files!==list) return;
+      const frame=document.createElement('canvas');
+      frame.width=frame.height=320;
+      const ctx=frame.getContext('2d');
+      ctx.fillStyle='#b78239';ctx.fillRect(0,0,320,320);
+      ctx.fillStyle='#ffe7af';ctx.fillRect(5,5,310,310);
+      const size=Math.min(img.naturalWidth,img.naturalHeight);
+      ctx.drawImage(img,(img.naturalWidth-size)/2,(img.naturalHeight-size)/2,size,size,14,14,292,292);
+      const map=new THREE.CanvasTexture(frame);
+      map.colorSpace=THREE.SRGBColorSpace;
+      const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map,depthTest:false,depthWrite:false,toneMapped:false}));
+      const [a,y]=slots[idx];
+      const angle=a-start, radius=surface(y)+.24;
+      const side=idx===3 ? .58 : .78;
+      sprite.userData={idx,angle,y,radius,side};
+      sprite.renderOrder=10;
+      sprite.scale.set(side,side,1);
+      tree.add(sprite);
+      prints.push(sprite);
+    };
+    img.onerror=()=>{
+      if(typeof file!=='string') URL.revokeObjectURL(source);
+      if(files===list) message('照片无法读取，请换用 JPEG 或 PNG');
+    };
+    img.src=source;
+  }
+}
+function placePrints(){
+  for(const print of prints){
+    const {angle,y,radius,idx}=print.userData;
+    const r=radius+progress*2.25;
+    print.position.set(r*sin(angle),y*(1+progress*.48),r*cos(angle));
+    const z=cos(angle+tree.rotation.y);
+    print.material.opacity=.65+.35*Math.max(0,z);
+    print.renderOrder=20+z+idx*.0001;
+  }
+}
+function openPrint(e){
+  if(!prints.length) return false;
+  hitTest.setFromCamera(new THREE.Vector2(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight),camera);
+  const hit=hitTest.intersectObjects(prints,false).sort((a,b)=>b.object.renderOrder-a.object.renderOrder)[0];
+  if(!hit) return false;
+  showPhoto(hit.object.userData.idx);
+  return true;
+}
+window.addEventListener('noel-created',e=>{
+  if(!e.detail.length) return;
+  hangPhotos(e.detail);
+  byId('total').hidden=false;
+  byId('total').textContent=files.length;
+  album.title='查看树上的照片';
+  album.setAttribute('aria-label',album.title);
+});
 function releasePhoto(){
   photo.removeAttribute('src');
   if(photoURL.startsWith('blob:')) URL.revokeObjectURL(photoURL);
@@ -1031,7 +1104,7 @@ viewer.addEventListener('keydown',e=>{
 album.onclick=()=>files.length ? showPhoto(current) : filePicker.click();
 window.noelGift?.then(received=>{
   if(!received.length || files.length) return;
-  files=received;
+  hangPhotos(received);
   const badge=byId('total');
   badge.textContent=files.length;
   badge.hidden=false;
@@ -1043,14 +1116,14 @@ filePicker.onchange=()=>{
   const picked=[...filePicker.files].filter(f=>/^image\/(jpeg|png|webp|gif|avif)$/i.test(f.type));
   filePicker.value='';
   if(!picked.length){ message('请选择 JPG、PNG、WebP、GIF 或 AVIF 图片'); return; }
-  files=picked;
+  hangPhotos(picked);
   current=0;
   const badge=byId('total');
   badge.textContent=files.length;
   badge.hidden=false;
   album.title='查看本地照片，共 '+files.length+' 张';
   album.setAttribute('aria-label',album.title);
-  message('已选择 '+files.length+' 张照片，食指下划或点击照片图标查看');
+  message('已选择 '+files.length+' 张照片，点击树上相框放大');
 };
 
 
@@ -1285,6 +1358,7 @@ function animate(now){
     savedProgress = progress;
   }
   rotateWithHand(dt,now);
+  placePrints();
   if(!reducedMotion.matches){
     const time = uniforms.clockTime.value += dt;
     star.rotation.y = .32*sin(time*.82);
