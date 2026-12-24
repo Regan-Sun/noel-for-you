@@ -169,12 +169,14 @@
       <label class="edit">祝福语<small>选填</small><span id="wishCount">0 / 40</span>
         <textarea id="wish" rows="2" placeholder="愿你岁岁平安，眼里有光"></textarea>
       </label>
-      <div class="edit photos-label">上传照片<small>选填</small><span id="photoCount">0 / 9</span></div>
+      <div class="edit photos-label">上传照片<small>选填</small><span id="photoCount">已选 0 张</span></div>
       <strong id="noPhotos" role="alert" hidden>照片不会发给 TA</strong>
-      <div id="photoTray">
+      <div id="photoTray"></div>
+      <div id="trayNav" hidden><button id="trayPrev" type="button">上一组</button><span id="trayRange"></span><button id="trayNext" type="button">下一组</button></div>
+      <div class="pickActions">
         <button id="pickGift" type="button" disabled aria-label="添加分享照片">
           <svg width="22" height="22" viewBox="0 0 24 24" stroke-width="1.65" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>
-          <span>选照片</span>
+          <span id="pickLabel">选择照片</span>
         </button>
       </div>
       <input type="file" id="toSend" multiple accept="image/png,image/jpeg,image/webp,image/avif,image/gif" hidden>
@@ -186,6 +188,8 @@
       <div id="terms" hidden>我有权分享这些文字和照片，不发布违法、侵权或侵犯他人隐私的内容。我了解，拿到链接的人都能查看这份祝福和随附的照片。</div>
       <div class="fineprint retention">只有提交后才会上传。持有链接的人可查看，档案保存 30 天。</div>
     </fieldset>
+    <progress id="uploadProgress" aria-label="已上传照片" hidden></progress>
+    <button id="pauseUpload" type="button" hidden>暂停上传</button>
     <div class="formAlert" id="makerInfo" role="status" hidden></div>
     <button type="button" id="retryConfig" hidden>重新连接</button>
     <button type="submit" id="generate" class="goldBtn" disabled>生成专属链接</button>

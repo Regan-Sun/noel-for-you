@@ -94,7 +94,7 @@ async function show(index,dir=0){
   const desc=[item.date,item.issue?'第 '+item.issue+' 期':'',item.title].filter(Boolean).join('  ·  ');
   photo.alt=desc||'照片 '+(at+1);get('photoGuide').textContent=desc;
   if(item.fileObject)pictureURL=URL.createObjectURL(item.fileObject);
-  photo.src=pictureURL||item.thumb;
+  photo.src=pictureURL||item.full||item.thumb;
   await photo.decode();
   if(seq!==requestId||!viewer.open)return;
   photo.hidden=false;
@@ -1925,7 +1925,7 @@ get('maker').addEventListener('close',wake);
 function displaySubmitted(photos){
  if(!photos.length)return;
  local=false;
- pictures=photos.map((thumb,i)=>({thumb,title:'圣诞回忆 '+(i+1)}));
+ pictures=photos.map((item,i)=>({...item,title:'圣诞回忆 '+(i+1)}));
  control.hidden=false;
  populate();
 }

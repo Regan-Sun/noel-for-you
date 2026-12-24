@@ -1,5 +1,4 @@
 // Shared by the browser encoder and the HTTP service. Limits are per decoded JPEG.
-export const MAX_IMAGES = 9;
 export const MAX_BYTES = 300_000;
 export const MAX_EDGE = 1920;
 export const JPEG_PREFIX = 'data:image/jpeg;base64,';

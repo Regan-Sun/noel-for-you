@@ -1,4 +1,4 @@
-import { JPEG_PREFIX, MAX_IMAGES, MAX_BYTES, MAX_EDGE, cleanJPEG } from './photo.mjs';
+import { JPEG_PREFIX, MAX_BYTES, MAX_EDGE, cleanJPEG } from './photo.mjs';
 
 const $ = id => document.getElementById(id);
 const panel = $('maker'), form = $('giftForm'), submit = $('generate');
@@ -16,15 +16,16 @@ function info(text, error=false) {
 function refresh() {
   $('nameCount').textContent = count(name) + ' / 12';
   $('wishCount').textContent = count(wish) + ' / 40';
-  $('photoCount').textContent = photos.length + ' / ' + MAX_IMAGES;
-  pick.hidden = photos.length >= MAX_IMAGES;
+  $('photoCount').textContent = '已选 ' + photos.length + ' 张';
+  pick.hidden = accepting === false;
+  $('pickLabel').textContent = photos.length ? '继续添加' : '选择照片';
   pick.disabled = !accepting || busy;
   $('fields').disabled = busy;
   $('closeMaker').disabled = busy;
   form.setAttribute('aria-busy', String(busy));
   submit.disabled = busy || accepting === null || !consent.checked ||
     !count(name) || count(name)>12 || count(wish)>40;
-  submit.textContent = busy ? '正在生成…' : photos.length ? '上传并生成专属链接' : '生成专属链接';
+  submit.textContent = busy ? '正在处理…' : draft ? '继续上传并生成链接' : photos.length ? '上传并生成专属链接' : '生成专属链接';
 }
 
 for (const [el,max] of [[name,12],[wish,40]]) {
@@ -43,58 +44,110 @@ $('readTerms').onclick = () => {
   terms.hidden = !terms.hidden;
   $('readTerms').setAttribute('aria-expanded',String(!terms.hidden));
 };
-function removePhoto(entry) {
-  URL.revokeObjectURL(entry.url);
-  entry.button.remove();
-  photos.splice(photos.indexOf(entry),1);
-  refresh();
+// The tray only renders one page. Keep the original File handles, not a decoded
+// full-resolution image or base64 string for every selected photo.
+const tray = $('photoTray'), progress = $('uploadProgress'), traySize = 10;
+let trayPage = 0, renderVersion = 0, draft = null, pauseRequested = false;
+
+function changed() {
+  draft = null;
+  progress.hidden = true;
+  info('');
 }
 function clearPhotos() {
-  for (const entry of [...photos]) removePhoto(entry);
+  photos.length = 0;
+  trayPage = 0;
+  changed();
+  showTray();
 }
+async function loadPreview(entry, image, version) {
+  const url = URL.createObjectURL(entry.file);
+  try {
+    const source = new Image();
+    source.src = url;
+    await source.decode();
+    if (version !== renderVersion) return;
+    const scale = Math.min(1,180 / Math.max(source.naturalWidth,source.naturalHeight));
+    const surface = document.createElement('canvas');
+    surface.width = Math.max(1,Math.round(source.naturalWidth * scale));
+    surface.height = Math.max(1,Math.round(source.naturalHeight * scale));
+    surface.getContext('2d').drawImage(source,0,0,surface.width,surface.height);
+    image.src = surface.toDataURL('image/jpeg',.75);
+  } catch {
+    image.alt = '无法读取';
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+function showTray() {
+  const version = ++renderVersion;
+  tray.replaceChildren();
+  const start = trayPage * traySize;
+  const end = Math.min(start+traySize,photos.length);
+  $('trayNav').hidden = photos.length<=traySize;
+  $('trayRange').textContent = (start+1)+' – '+end+' / '+photos.length;
+  $('trayPrev').disabled = start===0;
+  $('trayNext').disabled = end===photos.length;
+  const jobs = [];
+  for (let i=start;i<end;i++) {
+    const entry = photos[i], button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-label','移除第 '+(i+1)+' 张照片 '+entry.file.name);
+    const thumb = new Image();
+    thumb.alt = '';
+    const mark = document.createElement('span');
+    mark.className = 'discard';
+    mark.textContent = '×';
+    const number = document.createElement('small');
+    number.textContent = i+1;
+    button.append(thumb,mark,number);
+    button.onclick = () => {
+      if (busy) return;
+      photos.splice(i,1);
+      trayPage = Math.min(trayPage,Math.max(0,Math.ceil(photos.length/traySize)-1));
+      changed(); showTray(); refresh();
+    };
+    tray.append(button);
+    jobs.push([entry,thumb]);
+  }
+  (async()=>{
+    for (const [entry,img] of jobs) {
+      if (version!==renderVersion) break;
+      await loadPreview(entry,img,version);
+    }
+  })();
+}
+$('trayPrev').onclick = () => {trayPage--;showTray()};
+$('trayNext').onclick = () => {trayPage++;showTray()};
 pick.onclick = () => picker.click();
 picker.onchange = () => {
   const selected = Array.from(picker.files);
   picker.value = '';
   if (!accepting || !selected.length || busy) return;
-  if (selected.length + photos.length > MAX_IMAGES) {
-    info(photos.length ? '还可添加 ' + (MAX_IMAGES-photos.length) + ' 张，请重新选择。' : '最多一次选 9 张，请重新选择。',true);
-    return;
-  }
   if (selected.some(f=>!/^image\/(jpeg|png|webp|avif|gif)$/i.test(f.type))) {
     info('请选择 JPEG、PNG、WebP、AVIF 或 GIF 图片。', true);
     return;
   }
-  info('');
-  for (const file of selected) {
-    const url = URL.createObjectURL(file);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.setAttribute('aria-label','移除照片 ' + file.name);
-    const thumb = new Image();
-    thumb.alt = '';
-    thumb.src = url;
-    const mark = document.createElement('span');
-    mark.className = 'discard';
-    mark.textContent = '×';
-    button.append(thumb,mark);
-    const entry = {url,button,thumb};
-    photos.push(entry);
-    button.onclick = () => { if (!busy) { removePhoto(entry); info(''); } };
-    pick.before(button);
-  }
-  refresh();
+  trayPage = Math.floor(photos.length/traySize);
+  for (const file of selected) photos.push({file});
+  changed(); showTray(); refresh();
+};
+for (const field of [name,wish,$('signature')]) field.addEventListener('input',changed);
+$('pauseUpload').onclick = () => {
+  pauseRequested = true;
+  $('pauseUpload').disabled = true;
+  info('正在暂停，当前请求结束后可以继续。');
 };
 
 // Always draw and encode again, even for tiny inputs. Only the re-encoded
 // pixels enter the request. Neither the original bytes nor the filename does.
-async function encodePhoto(thumb) {
+async function encodePhoto(thumb,edge=MAX_EDGE) {
   try { await thumb.decode(); }
   catch { throw new Error('无法读取这张图片，请移除或换一张。'); }
   const surface = document.createElement('canvas');
   const ctx = surface.getContext('2d', {alpha:false});
   const longEdge = Math.max(thumb.naturalWidth,thumb.naturalHeight);
-  let scale = Math.min(1,MAX_EDGE / longEdge);
+  let scale = Math.min(1,edge / longEdge);
   for (let step=0; step<9; step++,scale*=.78) {
     surface.width = Math.max(1,Math.round(thumb.naturalWidth * scale));
     surface.height = Math.max(1,Math.round(thumb.naturalHeight * scale));
@@ -141,7 +194,7 @@ function setMode(on) {
   $('photoTray').hidden = on === false;
   if (on === false) clearPhotos();
   $('photoHint').textContent = on === null ? '正在查询照片接收设置…' :
-    on ? '只寄出这里选的照片。每张压至 300 KB 以内，移除位置元数据。' :
+    on ? '可多选或分次添加，不限总张数。单张压至 300 KB 以内。' :
          '此服务已关闭照片接收，仍可发送文字祝福。';
   refresh();
 }
@@ -177,11 +230,80 @@ $('closeMaker').onclick = () => panel.close();
 panel.addEventListener('cancel',e=>{ if(busy) e.preventDefault(); });
 panel.addEventListener('close',()=>{ requestId++; });
 
+function post(url,body) {
+  return request(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+}
+async function prepareItem(file) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  try {
+    img.src = url;
+    const image = await encodePhoto(img);
+    const preview = Math.max(img.naturalWidth,img.naturalHeight)<=240 ?
+      image : await encodePhoto(img,240);
+    return {image,preview};
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+function albumItems(id,gift) {
+  if (gift.layout!=='indexed') return gift.photos.map(thumb=>({thumb}));
+  return Array.from({length:gift.photoCount},(_,i)=>{
+    const base = '/api/trees/'+id+'/photos/'+i+'/';
+    return {thumb:base+'thumb',full:base+'full'};
+  });
+}
+function checkPause() {
+  if (pauseRequested) throw new Error('已暂停，保留此页面即可继续上传。');
+}
+async function upload(gift) {
+  // Four pairs fit the request budget even if each JPEG reaches MAX_BYTES.
+  const batchSize = 4;
+  const count = photos.length;
+  progress.max = count;
+  progress.value = draft?.received || 0;
+  progress.hidden = false;
+  if (!draft) {
+    draft = await post('/api/uploads',{...gift,count});
+  }
+  while (draft.received<count) {
+    checkPause();
+    const offset = draft.received;
+    const items = draft.pending ??= [];
+    const size = Math.min(batchSize,count-offset);
+    while (items.length<size) {
+      checkPause();
+      const i = offset+items.length;
+      info('正在处理第 '+(i+1)+' / '+count+' 张，已上传 '+offset+' 张。');
+      try {
+        items.push(await prepareItem(photos[i].file));
+      } catch (error) {
+        trayPage = Math.floor(i/traySize);
+        showTray();
+        throw new Error('第 '+(i+1)+' 张处理失败。'+error.message);
+      }
+    }
+    checkPause();
+    info('正在上传第 '+(offset+1)+' – '+(offset+items.length)+' 张，共 '+count+' 张。');
+    const reply = await post('/api/uploads/batch',{ticket:draft.ticket,offset,items});
+    if (reply.received!==offset+items.length) throw new Error('上传进度异常，请重新选片。');
+    draft.received = progress.value = reply.received;
+    draft.pending = null;
+  }
+  checkPause();
+  $('pauseUpload').hidden = true;
+  info('全部照片已上传，正在生成链接…');
+  return post('/api/uploads/finish',{ticket:draft.ticket});
+}
+
 form.onsubmit = async event => {
   event.preventDefault();
   refresh();
   if (submit.disabled || !form.reportValidity()) return;
   busy = true;
+  pauseRequested = false;
+  $('pauseUpload').hidden = !photos.length;
+  $('pauseUpload').disabled = false;
   refresh();
   info('正在确认照片接收设置…');
   try {
@@ -192,24 +314,27 @@ form.onsubmit = async event => {
       info('接收设置刚刚变更，请确认后重新提交。');
       return;
     }
-    const gift = { name:name.value.trim(), message:wish.value.trim(),
-      signature:$('signature').value.trim(), agreed:consent.checked, photos:[] };
-    if (accepting) {
-      for (let i=0;i<photos.length;i++) {
-        info('正在处理照片 ' + (i+1) + ' / ' + photos.length);
-        gift.photos.push(await encodePhoto(photos[i].thumb));
-      }
-    }
-    info(gift.photos.length ? '正在上传 '+gift.photos.length+' 张照片…' : '正在保存祝福…');
-    const created = await request('/api/trees',{
-      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(gift)
-    });
-    window.dispatchEvent(new CustomEvent('noel-created',{detail:gift}));
+    checkPause();
+    const gift = { name:name.value.trim(),message:wish.value.trim(),
+      signature:$('signature').value.trim(),agreed:consent.checked };
+    const created = photos.length ? await upload(gift) : await post('/api/trees',gift);
+    const items = created.photoCount ?
+      albumItems(created.id,{layout:'indexed',photoCount:created.photoCount}) : [];
+    window.dispatchEvent(new CustomEvent('noel-created',{detail:{...gift,photos:items}}));
     showResult(gift.name,created);
   } catch (error) {
-    if (error.status===409) { consent.checked = false; setMode(false); }
-    info(error.status===409 ? '照片接收已关闭。确认只发文字后请重新提交。' : error.message,true);
-  } finally { busy=false; refresh(); }
+    if (error.status===404) draft=null;
+    if (error.status===409) {
+      draft=null;
+      consent.checked=false;
+      try { setMode(await config()); } catch { setMode(null); $('retryConfig').hidden=false; }
+    }
+    info(error.message,true);
+  } finally {
+    busy=false;
+    $('pauseUpload').hidden=true;
+    refresh();
+  }
 };
 
 const address = $('address');
@@ -280,7 +405,7 @@ async function receive() {
       $('fromText').textContent = '— ' + gift.signature;
       $('fromText').hidden = false;
     }
-    window.dispatchEvent(new CustomEvent('noel-received', {detail:gift.photos}));
+    window.dispatchEvent(new CustomEvent('noel-received', {detail:albumItems(id,gift)}));
 
   } catch (error) {
     $('forName').textContent = '未能打开这份祝福';

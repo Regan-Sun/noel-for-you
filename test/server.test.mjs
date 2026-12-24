@@ -118,7 +118,7 @@ test('nine JPEGs, metadata removed at the server, invalid bytes rejected',async 
     assert.ok(url.startsWith(JPEG_PREFIX));
     assert.ok(!Buffer.from(url.slice(JPEG_PREFIX.length),'base64').includes('GPS_Test'));
   }
-  assert.equal((await api.post({...form,photos:[...photos,JPEG]})).status,400);
+  assert.equal((await api.post({...form,photos:[...photos,JPEG]})).status,201);
   for(const bad of ['not a photo','data:image/png;base64,AA==',JPEG_PREFIX+'!!',JPEG_PREFIX+'/9j/2Q==',
     JPEG_PREFIX+jpeg.subarray(0,-1).toString('base64')]){
     assert.equal((await api.post({...form,photos:[bad]})).status,400);
@@ -187,6 +187,118 @@ test('persistence, startup cleanup and scheduled physical removal',async t=>{
   for(let i=0;i<50 && stored()!==0;i++) await wait(20);
   assert.equal(stored(),0);
   await c.close();
+  await unlink(file);
+  await rmdir(scratch);
+});
+
+const photoPair = {image: JPEG, preview: JPEG};
+function upload(api, action, data) {
+  return fetch(api.url+'/api/uploads'+action, {
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
+  });
+}
+
+test('large album: sequential, atomic, idempotent batches and an expiring public link',async t=>{
+  let clock=Date.now();
+  const api=await start(t,{now:()=>clock});
+  const begin=await upload(api,'',{...form,count:123});
+  assert.equal(begin.status,201);
+  const {ticket}=await begin.json();
+  const batch=(offset,items)=>upload(api,'/batch',{ticket,offset,items});
+  const finish=()=>upload(api,'/finish',{ticket});
+  assert.equal((await finish()).status,409);
+  assert.equal((await batch(1,[photoPair])).status,409);
+  assert.equal((await batch(0,[photoPair,{...photoPair,preview:'invalid'}])).status,400);
+  assert.equal((await batch(0,[photoPair,photoPair])).status,200);
+  assert.equal((await (await batch(0,[photoPair,photoPair])).json()).received,2);
+  assert.equal((await batch(1,[photoPair,photoPair])).status,409);
+  assert.equal((await api.get('/api/trees/'+ticket)).status,404);
+  assert.equal((await finish()).status,409);
+  for(let i=2;i<123;i+=4) {
+    const items=Array(Math.min(4,123-i)).fill(photoPair);
+    const r=await batch(i,items);
+    assert.deepEqual(await r.json(),{received:i+items.length});
+  }
+  assert.equal((await batch(123,[photoPair])).status,409);
+  const created=await (await finish()).json();
+  assert.deepEqual(await (await finish()).json(),created);
+  assert.equal(created.photoCount,123);
+  assert.equal((await batch(0,[photoPair])).status,409);
+  const base='/api/trees/'+created.id;
+  const content=await (await api.get(base)).json();
+  assert.equal(content.layout,'indexed');
+  assert.equal(content.photoCount,123);
+  assert.deepEqual(content.photos,[]);
+  assert(!JSON.stringify(content).includes(ticket));
+  for(const path of ['/photos/0/full','/photos/122/thumb']){
+    const response=await api.get(base+path);
+    assert.equal(response.headers.get('content-type'),'image/jpeg');
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    const image=new Uint8Array(await response.arrayBuffer());
+    assert.deepEqual([...image.subarray(0,2)],[255,216]);
+  }
+  assert.equal((await api.get(base+'/photos/123/full')).status,404);
+  clock=created.expiresAt;
+  assert.equal((await api.get(base)).status,404);
+  assert.equal((await api.get(base+'/photos/0/full')).status,404);
+  assert.equal((await finish()).status,404);
+});
+
+test('upload requires consent, positive count, active ticket and enabled service',async t=>{
+  let clock=Date.now();
+  const api=await start(t,{now:()=>clock});
+  assert.equal((await upload(api,'',{...form,count:1,agreed:false})).status,403);
+  for(const count of [null,-1,0,2.5,'100']) {
+    assert.equal((await upload(api,'',{...form,count})).status,400);
+  }
+  const off=await start(t,{acceptPhotos:false});
+  assert.equal((await upload(off,'',{...form,count:100})).status,409);
+  const {ticket}=await (await upload(api,'',{...form,count:100})).json();
+  const data={ticket,offset:0,items:[photoPair]};
+  assert.equal((await upload(off,'/batch',data)).status,409);
+  assert.equal((await upload(off,'/finish',{ticket})).status,409);
+  assert.equal((await upload(api,'/batch',{...data,offset:-1})).status,400);
+  assert.equal((await upload(api,'/batch',{...data,items:[]})).status,400);
+  assert.equal((await upload(api,'/batch',data)).status,200);
+  clock+=86400000;
+  assert.equal((await upload(api,'/batch',data)).status,404);
+});
+
+test('resume after restart, isolate two albums and clean expired image rows',async t=>{
+  const scratch=await mkdtemp(join(tmpdir(),'noel-batch-'));
+  const file=join(scratch,'sample.sqlite');
+  let clock=Date.now();
+  const opts={file,now:()=>clock};
+  const a=await start(t,opts);
+  const {ticket}=await (await upload(a,'',{...form,count:2})).json();
+  await upload(a,'/batch',{ticket,offset:0,items:[photoPair]});
+  await a.close();
+  const b=await start(t,opts);
+  assert.equal((await upload(b,'/batch',{ticket,offset:1,items:[photoPair]})).status,200);
+  const first=await (await upload(b,'/finish',{ticket})).json();
+  const other=await (await upload(b,'',{...form,name:'另一位',count:1})).json();
+  await upload(b,'/batch',{ticket:other.ticket,offset:0,items:[photoPair]});
+  const second=await (await upload(b,'/finish',{ticket:other.ticket})).json();
+  assert.notEqual(first.id,second.id);
+  assert.equal((await b.get('/api/trees/'+second.id+'/photos/1/full')).status,404);
+  const draft=await (await upload(b,'',{...form,count:2})).json();
+  await upload(b,'/batch',{ticket:draft.ticket,offset:0,items:[photoPair]});
+  await b.close();
+  clock+=86400000;
+  const c=await start(t,{...opts,acceptPhotos:false});
+  assert.equal((await c.get('/api/trees/'+first.id+'/photos/1/full')).status,200);
+  await c.close();
+  const count=table=>{
+    const Database=sqlite.Database ?? sqlite.DatabaseSync;
+    const db=new Database(file,{readOnly:true});
+    try{return db.prepare('SELECT COUNT(*) AS n FROM '+table).get().n}
+    finally{db.close()}
+  };
+  assert.equal(count('album_images'),3);
+  clock+=LIFETIME;
+  const d=await start(t,opts);
+  await d.close();
+  for(const table of ['trees','uploads','album_images'])assert.equal(count(table),0);
   await unlink(file);
   await rmdir(scratch);
 });
