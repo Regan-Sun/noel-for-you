@@ -732,9 +732,10 @@ canvas.dataset.bloom = composer ? 'on' : 'off';
 canvas.dataset.revision = THREE.REVISION;
 resetSampler();
 
-let pointer = null;
+let pointer = null, tapReady = false;
 canvas.addEventListener('pointerdown',e=>{
   if(!e.isPrimary || e.button!==0) return;
+  tapReady=false;
   canvas.setPointerCapture(e.pointerId);
   pointer={id:e.pointerId, x:e.clientX, y:e.clientY, rotation:tree.rotation.y, moved:false};
 });
@@ -746,8 +747,13 @@ canvas.addEventListener('pointermove',e=>{
 });
 canvas.addEventListener('pointerup',e=>{
   if(!pointer || pointer.id!==e.pointerId) return;
-  if(!pointer.moved && !openPrint(e)) toggleTree();
+  tapReady = !pointer.moved;
   pointer = null;
+});
+// Wait for the synthesized click so a tap cannot also advance the newly opened viewer.
+canvas.addEventListener('click',e=>{
+  if(tapReady && !openPrint(e)) toggleTree();
+  tapReady=false;
 });
 canvas.addEventListener('lostpointercapture',()=>{pointer=null});
 document.getElementById('change').addEventListener('click',toggleTree);
