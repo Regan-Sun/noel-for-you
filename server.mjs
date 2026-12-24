@@ -18,6 +18,12 @@ const MAX_BODY = MAX_TEXT_BYTES + MAX_IMAGES * (MAX_BASE64 + JPEG_PREFIX.length 
 
 const assets = new Map([
   ['index.html', 'text/html; charset=utf-8'],
+  ['cinema.js', 'text/javascript; charset=utf-8'],
+  ['hand-worker.js', 'text/javascript; charset=utf-8'],
+  ['cinema.css', 'text/css; charset=utf-8'],
+  ['maker.css', 'text/css; charset=utf-8'],
+  ['valley.webp', 'image/webp'],
+  ...['score','ice','winter','fx','fire'].map(name=>[name+'.mp3','audio/mpeg']),
   ['maker.mjs', 'text/javascript; charset=utf-8'],
   ['photo.mjs', 'text/javascript; charset=utf-8'],
   ['mediapipe/vision_bundle.mjs', 'text/javascript; charset=utf-8'],

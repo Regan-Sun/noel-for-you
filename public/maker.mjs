@@ -21,9 +21,10 @@ function refresh() {
   pick.disabled = !accepting || busy;
   $('fields').disabled = busy;
   $('closeMaker').disabled = busy;
+  form.setAttribute('aria-busy', String(busy));
   submit.disabled = busy || accepting === null || !consent.checked ||
     !count(name) || count(name)>12 || count(wish)>40;
-  submit.textContent = busy ? '正在生成…' : '生成专属链接';
+  submit.textContent = busy ? '正在生成…' : photos.length ? '上传并生成专属链接' : '生成专属链接';
 }
 
 for (const [el,max] of [[name,12],[wish,40]]) {
@@ -79,7 +80,7 @@ picker.onchange = () => {
     button.append(thumb,mark);
     const entry = {url,button,thumb};
     photos.push(entry);
-    button.onclick = () => { removePhoto(entry); info(''); };
+    button.onclick = () => { if (!busy) { removePhoto(entry); info(''); } };
     pick.before(button);
   }
   refresh();
@@ -167,7 +168,9 @@ async function loadConfig() {
 }
 $('retryConfig').onclick = loadConfig;
 $('makeTree').onclick = () => {
+  window.dispatchEvent(new Event('noel-making'));
   panel.showModal();
+  panel.scrollTop = 0;
   if (!saved) loadConfig();
 };
 $('closeMaker').onclick = () => panel.close();
@@ -184,6 +187,7 @@ form.onsubmit = async event => {
   try {
     const on = await config();
     if (on!==accepting) {
+      consent.checked = false;
       setMode(on);
       info('接收设置刚刚变更，请确认后重新提交。');
       return;
@@ -196,14 +200,14 @@ form.onsubmit = async event => {
         gift.photos.push(await encodePhoto(photos[i].thumb));
       }
     }
-    info('正在保存祝福…');
+    info(gift.photos.length ? '正在上传 '+gift.photos.length+' 张照片…' : '正在保存祝福…');
     const created = await request('/api/trees',{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(gift)
     });
-    window.dispatchEvent(new CustomEvent('noel-created',{detail:gift.photos}));
+    window.dispatchEvent(new CustomEvent('noel-created',{detail:gift}));
     showResult(gift.name,created);
   } catch (error) {
-    if (error.status===409) setMode(false);
+    if (error.status===409) { consent.checked = false; setMode(false); }
     info(error.status===409 ? '照片接收已关闭。确认只发文字后请重新提交。' : error.message,true);
   } finally { busy=false; refresh(); }
 };
@@ -252,7 +256,7 @@ $('copyLink').onclick = async () => {
 $('another').onclick = () => {
   saved = false;
   $('made').hidden = true;
-  $('panelHeading').textContent = '做一棵树，发给 TA';
+  $('panelHeading').textContent = '制作专属圣诞树';
   form.hidden = false;
   $('terms').hidden = true;
   $('readTerms').setAttribute('aria-expanded','false');
@@ -262,7 +266,7 @@ $('another').onclick = () => {
 
 async function receive() {
   const id = new URLSearchParams(location.search).get('tree');
-  if (id === null) return [];
+  if (id === null) return;
   document.body.classList.add('gift');
   $('inscription').hidden = false;
   $('defaultWish').hidden = true;
@@ -276,17 +280,14 @@ async function receive() {
       $('fromText').textContent = '— ' + gift.signature;
       $('fromText').hidden = false;
     }
-    if (gift.photos.length) {
-      $('giftPhotos').textContent = '查看 ' + gift.photos.length + ' 张照片';
-      $('giftPhotos').hidden = false;
-      $('giftPhotos').onclick = () => $('album').click();
-    }
-    return gift.photos;
+    window.dispatchEvent(new CustomEvent('noel-received', {detail:gift.photos}));
+
   } catch (error) {
     $('forName').textContent = '未能打开这份祝福';
     $('wishText').textContent = error.message;
-    return [];
+    $('retryGift').hidden = false;
   }
 }
-window.noelGift = receive();
+$('retryGift').onclick=()=>location.reload();
+receive();
 refresh();

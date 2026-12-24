@@ -1,0 +1,71 @@
+#maker{width:min(560px,94vw);max-height:91dvh;background:linear-gradient(150deg,#102e42,#041423 66%);padding:0 25px 25px;border:1px solid #efcf9666;overflow:auto;overscroll-behavior:contain;user-select:text;-webkit-user-select:text;box-shadow:0 20px 100px #0009}
+.maker-head,.twoNames,.agreement,.afterTools,.edit,.photos-label{display:flex;align-items:center;gap:8px}
+.maker-head{position:sticky;top:0;background:#102a3d;z-index:1;padding:16px 0 12px;justify-content:space-between}
+.seal{color:#efc78b}
+.maker-head h2{font:600 23px var(--serif);margin:0;flex:1}
+#closeMaker{min-height:38px;width:38px;padding:0}
+#giftForm{display:block}
+#fields{border:0;padding:0;margin:0;min-width:0}
+.edit{flex-wrap:wrap;color:#fff1cf;font-size:14px;line-height:1.4;margin-top:14px}
+.edit span,.edit small,.fineprint,#copyInfo,#sentInfo,#terms,#localOnly,#makerInfo{font-size:12px;color:#bed3e1;line-height:1.6}
+.edit span{margin-left:auto}
+.twoNames{gap:14px}.twoNames label{flex:1;min-width:0}
+#maker input:not([type=checkbox]),#maker textarea{width:100%;display:block;max-width:100%;min-width:0;border-radius:9px;padding:12px;line-height:1.45;font-family:inherit;font-size:16px;color:#fff;border:1px solid #9ac5dd55;background:#041523;resize:vertical}
+#maker input::placeholder,#maker textarea::placeholder{color:#9eb2c2}
+#photoTray{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin:12px auto 8px}
+#photoTray button{position:relative;display:grid;place-content:center;aspect-ratio:1;border-radius:10px;padding:0;overflow:hidden;min-height:0;gap:4px}
+#photoTray img{object-fit:cover;position:absolute;inset:0;width:100%;height:100%}
+.discard{position:absolute;top:3px;right:3px;font:18px/23px sans-serif;background:#05162edb;border-radius:50%;width:23px;height:23px}
+#pickGift{border:1px dashed #ffe1a3a1;background:#ffd8900d;color:#ffdc9c;text-align:center;font-size:13px}
+#pickGift svg{margin:auto}
+#maker #noPhotos,#maker #localOnly,#makerInfo[data-error=true]{color:#ffd68b}
+#makerInfo,#localOnly,#terms{margin:10px 0}
+.agreement{margin:13px 0 6px;flex-wrap:wrap;font-size:14px;gap:0}
+.agreement label{display:flex;align-items:center;cursor:pointer;gap:8px}
+#agree{width:18px;height:18px;margin:0;accent-color:#fdd196}
+#readTerms{min-height:32px;padding:0;border:0;background:none;color:var(--gold)}
+.goldBtn{width:100%;background:linear-gradient(110deg,#fff1c9,#ecbc70);color:#041423;font-weight:600;border:none;min-height:48px;margin-top:16px}
+.goldBtn:disabled{cursor:not-allowed;opacity:.51}
+.afterTools{flex-wrap:wrap;justify-content:space-between;margin-top:18px}
+.afterTools a{color:var(--gold);font-size:14px}
+.to-line{font:24px var(--serif);margin-top:18px;overflow-wrap:anywhere}
+#copyInfo{text-align:center;margin:10px auto}
+#address{user-select:all;-webkit-user-select:all}
+#copyInfo,#giftForm,#made{overflow-wrap:anywhere}
+@media(max-width:520px){
+ #maker{padding:0 16px 18px}.maker-head h2{font-size:19px}.seal svg{width:29px}
+ #photoTray{gap:6px}#maker .edit{font-size:13px;margin-top:10px}
+ #pickGift{font-size:11px}.twoNames{gap:9px}.agreement{font-size:13px}
+}
+#album{font-size:14px;padding-inline:15px;letter-spacing:.04em}
+#retryGift{margin:6px auto;min-height:34px;font-size:13px}
+#inscription{position:relative;overflow-wrap:anywhere;max-width:95%;padding:0 1.5vw;margin:auto;color:#fff1cf;line-height:1.6;text-shadow:0 1px 6px #021319}
+#forName{font:600 clamp(19px,2.3vw,36px) var(--serif)}
+#wishText{font:400 clamp(15px,1.35vw,23px)/1.65 var(--serif);margin:8px 0;white-space:pre-wrap}
+#fromText{font:14px/1.4 var(--serif);color:var(--gold)}
+.gift h1,.gift .divider{display:none}
+.gift #inscription{margin-top:18px}
+.gift #album{order:-1;background:#f6d495;color:#03172a}
+.gift #makeTree{background:#02132597;color:#ffe6b6;border-color:#e4bd8080;box-shadow:none}
+.gift #makeTree svg{display:none}
+@media(min-aspect-ratio:11/10){
+ .mainActions{gap:9px;flex-wrap:wrap}
+ .mainActions button,#album{font-size:clamp(13px,1vw,16px);padding-inline:clamp(10px,1.34vw,23px);min-height:48px;letter-spacing:.04em}
+}
+@media(max-aspect-ratio:11/10){
+ .mainActions{gap:6px}
+ .mainActions button,#album{padding:0 10px;font-size:13px;gap:5px;letter-spacing:0}
+ .mainActions svg{width:17px}
+ .gift .letter{padding-top:9.6dvh}
+ .gift .greeting{display:none}
+ .gift #inscription{width:86%;margin:0 auto;max-height:17dvh;overflow:auto;pointer-events:auto}
+ #forName{font-size:clamp(15px,2.4dvh,22px)}
+ #wishText{font-size:clamp(12px,1.9dvh,18px);line-height:1.42;margin:4px auto}
+ #fromText{font-size:12px}
+}
+@media(max-width:380px),(max-height:540px){
+ .mainActions button,#album{font-size:12px;min-height:37px;padding-inline:9px}
+ .mainActions svg{display:none}
+ #inscription{max-height:30vh;overflow:auto;pointer-events:auto}
+}
+@media(max-width:340px){.mainActions button,#album{padding-inline:6px}}
